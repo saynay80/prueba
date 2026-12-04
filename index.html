@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<meta name="description" content="Encuesta en vivo: vota y mira los resultados al instante.">
+<title>Encuesta en vivo</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --surface: #181b22;
+    --surface-2: #222632;
+    --border: #2d3240;
+    --text: #eef0f5;
+    --muted: #9aa1b2;
+    --accent: #5b8cff;
+    --accent-2: #3d6ef0;
+    --ok: #3ecf8e;
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 17px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+    padding: max(20px, env(safe-area-inset-top)) 16px max(32px, env(safe-area-inset-bottom));
+  }
+  main { max-width: 560px; margin: 0 auto; }
+  header { margin-bottom: 20px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .live {
+    display: inline-flex; align-items: center; gap: 8px;
+    color: var(--muted); font-size: .9rem;
+  }
+  .live::before {
+    content: ""; width: 9px; height: 9px; border-radius: 50%;
+    background: var(--ok); box-shadow: 0 0 0 0 rgba(62,207,142,.6);
+    animation: pulse 1.8s infinite;
+  }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(62,207,142,.6); }
+    70% { box-shadow: 0 0 0 9px rgba(62,207,142,0); }
+    100% { box-shadow: 0 0 0 0 rgba(62,207,142,0); }
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px 18px;
+    margin-bottom: 18px;
+  }
+  .q-num { color: var(--accent); font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+  h2 { font-size: 1.25rem; margin: 6px 0 16px; }
+  .options { display: grid; gap: 12px; }
+  .opt {
+    appearance: none; width: 100%;
+    min-height: 60px; padding: 14px 18px;
+    border-radius: 14px; border: 2px solid var(--border);
+    background: var(--surface-2); color: var(--text);
+    font: inherit; font-size: 1.1rem; font-weight: 600; text-align: left;
+    cursor: pointer; touch-action: manipulation;
+    transition: transform .12s ease, border-color .15s ease, background .15s ease;
+  }
+  .opt:hover { border-color: var(--accent); }
+  .opt:active { transform: scale(.98); }
+  .opt:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  .results { display: grid; gap: 14px; }
+  .row-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 6px; font-weight: 600; }
+  .row-head .pct { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .row.mine .row-head .label::after { content: " ✓ tu voto"; color: var(--ok); font-size: .85rem; font-weight: 500; }
+  .track { height: 18px; background: var(--surface-2); border-radius: 9px; overflow: hidden; }
+  .bar {
+    height: 100%; width: 0; border-radius: 9px;
+    background: linear-gradient(90deg, var(--accent-2), var(--accent));
+    transition: width .8s cubic-bezier(.22,1,.36,1);
+  }
+  .row.mine .bar { background: linear-gradient(90deg, #2fae75, var(--ok)); }
+  .total { color: var(--muted); font-size: .9rem; margin-top: 14px; }
+
+  .actions { display: grid; gap: 12px; margin-top: 8px; }
+  .btn {
+    appearance: none; min-height: 54px; border-radius: 14px;
+    font: inherit; font-weight: 600; cursor: pointer; touch-action: manipulation;
+    border: 2px solid var(--border); background: transparent; color: var(--text);
+  }
+  .btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .btn.danger { color: #ff8a8a; border-color: #5a2d33; }
+  .note { color: var(--muted); font-size: .85rem; text-align: center; margin-top: 18px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .bar, .opt { transition: none; }
+    .live::before { animation: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Encuesta en vivo</h1>
+    <span class="live">Resultados en tiempo real</span>
+  </header>
+
+  <div id="app"></div>
+
+  <div class="actions">
+    <button class="btn" id="vote-again" type="button">Votar otra vez</button>
+    <button class="btn danger" id="reset" type="button">Borrar todos los votos</button>
+  </div>
+  <p class="note">Los votos se guardan en este dispositivo (localStorage).</p>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var QUESTIONS = [
+    {
+      id: "q1",
+      text: "¿Cuál es tu lenguaje de programación favorito?",
+      options: ["JavaScript", "Python", "Rust", "Go"]
+    },
+    {
+      id: "q2",
+      text: "¿Dónde prefieres trabajar?",
+      options: ["En casa", "En la oficina", "En una cafetería", "Híbrido"]
+    }
+  ];
+
+  var STORE_KEY = "encuesta-en-vivo:v1";
+  var app = document.getElementById("app");
+
+  function emptyState() {
+    var s = { votes: {}, mine: {} };
+    QUESTIONS.forEach(function (q) { s.votes[q.id] = q.options.map(function () { return 0; }); });
+    return s;
+  }
+
+  function load() {
+    var s = emptyState();
+    try {
+      var raw = JSON.parse(localStorage.getItem(STORE_KEY));
+      if (raw && raw.votes) {
+        QUESTIONS.forEach(function (q) {
+          var v = raw.votes[q.id];
+          if (Array.isArray(v) && v.length === q.options.length) {
+            s.votes[q.id] = v.map(function (n) { return Math.max(0, n | 0); });
+          }
+          if (raw.mine && Number.isInteger(raw.mine[q.id]) && raw.mine[q.id] >= 0 && raw.mine[q.id] < q.options.length) {
+            s.mine[q.id] = raw.mine[q.id];
+          }
+        });
+      }
+    } catch (e) { /* datos corruptos o storage no disponible: empezar de cero */ }
+    return s;
+  }
+
+  function save(s) {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) {}
+  }
+
+  var state = load();
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  function renderQuestion(q, i) {
+    var card = el("section", "card");
+    card.setAttribute("aria-labelledby", q.id + "-title");
+    card.appendChild(el("div", "q-num", "Pregunta " + (i + 1) + " de " + QUESTIONS.length));
+    var h = el("h2", null, q.text);
+    h.id = q.id + "-title";
+    card.appendChild(h);
+
+    if (state.mine[q.id] === undefined) {
+      var opts = el("div", "options");
+      q.options.forEach(function (label, idx) {
+        var b = el("button", "opt", label);
+        b.type = "button";
+        b.addEventListener("click", function () { vote(q.id, idx); });
+        opts.appendChild(b);
+      });
+      card.appendChild(opts);
+    } else {
+      card.appendChild(renderResults(q, false));
+    }
+    return card;
+  }
+
+  function renderResults(q, animate) {
+    var wrap = el("div");
+    var list = el("div", "results");
+    list.setAttribute("role", "list");
+    var counts = state.votes[q.id];
+    var total = counts.reduce(function (a, b) { return a + b; }, 0);
+    var bars = [];
+
+    q.options.forEach(function (label, idx) {
+      var pct = total ? Math.round((counts[idx] / total) * 100) : 0;
+      var row = el("div", "row" + (state.mine[q.id] === idx ? " mine" : ""));
+      row.setAttribute("role", "listitem");
+      var head = el("div", "row-head");
+      head.appendChild(el("span", "label", label));
+      head.appendChild(el("span", "pct", pct + "% · " + counts[idx]));
+      var track = el("div", "track");
+      track.setAttribute("role", "img");
+      track.setAttribute("aria-label", label + ": " + pct + "%, " + counts[idx] + " votos");
+      var bar = el("div", "bar");
+      track.appendChild(bar);
+      row.appendChild(head);
+      row.appendChild(track);
+      list.appendChild(row);
+      bars.push([bar, pct]);
+    });
+
+    wrap.appendChild(list);
+    wrap.appendChild(el("div", "total", total + (total === 1 ? " voto en total" : " votos en total")));
+
+    // Animar desde 0 hasta el porcentaje en el siguiente frame
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        bars.forEach(function (b) { b[0].style.width = b[1] + "%"; });
+      });
+    });
+    return wrap;
+  }
+
+  function render() {
+    app.textContent = "";
+    QUESTIONS.forEach(function (q, i) { app.appendChild(renderQuestion(q, i)); });
+  }
+
+  function vote(qid, idx) {
+    state.votes[qid][idx] += 1;
+    state.mine[qid] = idx;
+    save(state);
+    render();
+  }
+
+  document.getElementById("vote-again").addEventListener("click", function () {
+    state.mine = {};
+    save(state);
+    render();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+
+  document.getElementById("reset").addEventListener("click", function () {
+    if (confirm("¿Borrar todos los votos de este dispositivo?")) {
+      state = emptyState();
+      save(state);
+      render();
+    }
+  });
+
+  // "En vivo": refrescar si otra pestaña del mismo navegador vota
+  window.addEventListener("storage", function (e) {
+    if (e.key === STORE_KEY) { state = load(); render(); }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
